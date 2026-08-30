@@ -62,7 +62,7 @@ use tracing::trace;
 pub use nat::{
     FilteringBehavior, MappingBehavior, Nat, NatConfig, NatDrop, PortAllocation, Verdict,
 };
-pub use net::{DropReason, Dropped, HostTransport, Network};
+pub use net::{DropReason, Dropped, HostTransport, NatId, Network, Segment};
 
 /// Default TTL for a datagram that is not deliberately short-lived.
 ///

@@ -76,10 +76,13 @@ On `master`: `7679d6c` scaffold, `77b51dc` network and NAT model.
   `FlowKey { proto, src, dst }`, `Proto`, `DEFAULT_TTL`, `Datagram::decrement_ttl`
   returning `false` when the datagram must be dropped.
 - [x] **Simulated network** (`src/net.rs`). `Network` is a switch hosts bind addresses to,
-  handing back a `HostTransport` implementing `udx::Transport`. `Network::log()` records
-  every datagram that entered; `Network::dropped()` records undeliverable ones with a
-  `DropReason`. Observable drops matter: asserting a low-TTL punch *did not* arrive is the
-  core holepunching assertion.
+  handing back a `HostTransport` implementing `udx::Transport`. Hosts sit either on the
+  public side (`bind`) or behind a NAT (`bind_behind`), and addresses are unique per
+  segment rather than globally, so two LANs may legitimately both use `192.168.1.5`.
+  `with_wan_hops` sets how wide the public side is, which is what kills a low-TTL punch in
+  transit. `Network::log()` records every datagram that entered; `Network::dropped()`
+  records discarded ones with a `DropReason` naming the NAT's verdict. Observable drops
+  matter: asserting a low-TTL punch *did not* arrive is the core holepunching assertion.
 - [x] **NAT state machine** (`src/nat.rs`). `Nat::outbound` / `Nat::inbound` return a
   `Verdict` of `Forward`, `Hairpin`, or `Drop(NatDrop)`. All five RFC 4787 axes are
   configurable, with `NatConfig::full_cone`, `port_restricted_cone` and `symmetric` as
@@ -91,40 +94,34 @@ On `master`: `7679d6c` scaffold, `77b51dc` network and NAT model.
   versions; `StdRng` explicitly does not promise that, and reproducing a failed punch is
   the whole reason for the seed.
 
-26 tests in tapnat, clippy clean. Two are load-bearing.
-`udx_streams_work_over_the_network` moves 256 KiB through a real `UdxStream`, exercising
-sequencing, congestion control and reassembly, which datagram-level tests would not catch.
-`a_low_ttl_punch_opens_the_mapping_then_expires_at_the_next_hop` pins the actual
-holepunching mechanism: the punch creates the mapping on the first NAT and is then dropped
-by the second, so it never reaches the peer.
+- [x] **Wired together**. `Network` routes LAN-side traffic through `Nat::outbound` and
+  public-side traffic addressed to an external IP through `Nat::inbound`, sends
+  `Verdict::Hairpin` back into the LAN, and records `Verdict::Drop` in `dropped()`. Traffic
+  between two hosts on one LAN never touches the NAT, which is the direct path hyperdht's
+  `matchAddress` exists to find.
+
+33 tests in tapnat, clippy clean. The ones carrying the most weight:
+
+- `mutual_punching_opens_a_path_that_was_previously_blocked` runs the whole sequence with
+  real `UdxSocket`s behind real NATs. Both peers learn their external addresses from a
+  public node, both punches expire in transit, and a message that was blocked moments
+  earlier then gets through.
+- `mutual_punching_fails_against_a_symmetric_nat` is its control: identical except for the
+  `NatConfig`, and it asserts the failure came from the NAT rejecting the datagram rather
+  than from some unrelated hop.
+- `udx_streams_work_over_the_network` moves 256 KiB through a real `UdxStream`, exercising
+  sequencing, congestion control and reassembly, which datagram-level tests would not catch.
 
 ## Remaining
 
-### 1. Wire the NAT into the network
-
-`Nat` and `Network` exist but do not know about each other. `Network` is still a single
-flat lossless link, so no datagram is currently translated by anything.
-
-Needs a notion of sides: which hosts are behind which NAT, so `Network::deliver` routes a
-datagram through `Nat::outbound` or `Nat::inbound` rather than straight to its destination.
-`Verdict::Hairpin` has to come back into the LAN instead of going out to the WAN, and
-`Verdict::Drop` should land in `Network::dropped()` alongside the existing `DropReason` so
-a test can assert on why a punch did not arrive.
-
-### 2. Topology
-
-Routers and hops, so TTL is actually decremented and a low-TTL punch dies in transit. The
-minimum useful shape is two NATed peers plus bootstrap and relay nodes on the open
-internet, with many sockets per host (256 during a birthday attack).
-
-### 3. Wire it to the DHT
+### 1. Wire it to the DHT
 
 No new plumbing needed: build `MessageDataStream::new(UdxSocket::with_transport(sim))` and
 put it in the existing `DhtConfig.socket` field (`rpc/src/lib.rs:696`, consumed at `:1008`),
 which flows through `Dht::with_config` and `Swarm`. Port an existing `hdht` test onto it
 first, as a checkpoint, before writing holepunch-specific tests.
 
-### 4. Virtual time (blocked)
+### 2. Virtual time (blocked)
 
 `rpc/src/stream.rs:83` busy-loops: on `Poll::Pending` it calls `cx.waker().wake_by_ref()`
 rather than parking, with its own `TODO RMME this is a sad busy loop`. `tokio::time`
@@ -133,7 +130,7 @@ never advances and a test of hyperdht's ~20s `randomPunchInterval` takes a real 
 Tracked in `../TODO.md`. More tractable now than before: owning the transport means a test
 controls exactly when wakeups happen.
 
-### 5. The holepuncher itself
+### 3. The holepuncher itself
 
 The actual goal. Port `js/hyperdht/lib/holepuncher.js` and the relevant parts of
 `connect.js` and `server.js`, replacing the `todo!()` at `hdht/src/adht.rs:369`.
