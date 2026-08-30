@@ -1,0 +1,193 @@
+/*!
+Simulated NAT devices for deterministic testing of UDP holepunching.
+
+`tapnat` models a network at the **datagram** layer rather than the IP-packet layer. The
+unit that moves through it is a [`Datagram`]: a source address, a destination address, a
+TTL, and a payload. That is everything the holepunching path in a UDP-based p2p stack
+actually observes, and it avoids dragging in IP headers, checksums, and fragmentation that
+no test would exercise.
+
+```rust
+# use tapnat::{Datagram, Proto};
+let dgram = Datagram::new(
+    Proto::Udp,
+    "192.168.1.5:1234".parse().unwrap(),
+    "203.0.113.7:9000".parse().unwrap(),
+    vec![0],
+);
+assert_eq!(dgram.flow_key().proto, Proto::Udp);
+```
+
+# Status
+
+Early scaffolding. The datagram and flow-key primitives are in place; the NAT state
+machine itself is not written yet.
+
+# Design notes
+
+## TTL is load-bearing
+
+Holepunchers send their first punch rounds with a deliberately low TTL (hyperdht uses 5)
+so the packet dies in transit after opening the local NAT binding but before the remote's
+firewall records an unsolicited inbound packet. A simulator that ignores TTL cannot
+reproduce that, so [`Datagram`] carries one and [`Datagram::decrement_ttl`] drops the
+datagram when it runs out.
+
+## Flows are protocol-tagged
+
+NAT mapping, filtering, and port allocation behave identically for UDP and TCP; only the
+mapping *lifetime* differs (idle timers versus connection state). Keying on a
+protocol-tagged [`FlowKey`] from the start means TCP support would be an added lifetime
+rule rather than a rewrite, even though nothing here needs TCP today.
+*/
+#![warn(
+    unreachable_pub,
+    missing_debug_implementations,
+    missing_docs,
+    redundant_lifetimes,
+    unsafe_code,
+    non_local_definitions,
+    clippy::needless_pass_by_value,
+    clippy::needless_pass_by_ref_mut,
+    clippy::enum_glob_use
+)]
+
+use std::net::SocketAddr;
+
+use tracing::trace;
+
+/// Default TTL for a datagram that is not deliberately short-lived.
+///
+/// Matches the conventional host default, and `udx`'s `UDX_DEFAULT_TTL`.
+pub const DEFAULT_TTL: u8 = 64;
+
+/// The transport protocol a datagram belongs to.
+///
+/// NAT mapping and filtering behaviour is protocol-independent, but mapping lifetime is
+/// not, which is why flows are tagged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Proto {
+    /// User Datagram Protocol.
+    Udp,
+    /// Transmission Control Protocol.
+    ///
+    /// Reserved for future use. Nothing in the crate handles TCP flow lifetime yet.
+    Tcp,
+}
+
+/// Identifies the flow a datagram belongs to, from the perspective of one side of a NAT.
+///
+/// This is the key a NAT's mapping and filtering tables are indexed by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FlowKey {
+    /// Transport protocol of the flow.
+    pub proto: Proto,
+    /// Address the datagram came from.
+    pub src: SocketAddr,
+    /// Address the datagram is going to.
+    pub dst: SocketAddr,
+}
+
+/// A single datagram in transit.
+///
+/// This is the unit that crosses every simulated link and NAT.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Datagram {
+    /// Transport protocol carrying this datagram.
+    pub proto: Proto,
+    /// Address the datagram was sent from.
+    pub src: SocketAddr,
+    /// Address the datagram is addressed to.
+    pub dst: SocketAddr,
+    /// Remaining hop budget. See the crate docs on why this matters for holepunching.
+    pub ttl: u8,
+    /// Application payload.
+    pub payload: Vec<u8>,
+}
+
+impl Datagram {
+    /// Create a datagram with [`DEFAULT_TTL`].
+    pub fn new(proto: Proto, src: SocketAddr, dst: SocketAddr, payload: Vec<u8>) -> Self {
+        Self {
+            proto,
+            src,
+            dst,
+            ttl: DEFAULT_TTL,
+            payload,
+        }
+    }
+
+    /// Set the TTL, for the low-TTL punch packets described in the crate docs.
+    #[must_use]
+    pub fn with_ttl(mut self, ttl: u8) -> Self {
+        self.ttl = ttl;
+        self
+    }
+
+    /// The flow this datagram belongs to.
+    pub fn flow_key(&self) -> FlowKey {
+        FlowKey {
+            proto: self.proto,
+            src: self.src,
+            dst: self.dst,
+        }
+    }
+
+    /// Spend one hop of the TTL budget.
+    ///
+    /// Returns `false` when the datagram has expired and must be dropped rather than
+    /// forwarded. A datagram that arrives with a TTL of 0 never had a hop to spend.
+    pub fn decrement_ttl(&mut self) -> bool {
+        match self.ttl.checked_sub(1) {
+            Some(0) | None => {
+                trace!(src = %self.src, dst = %self.dst, "datagram expired, dropping");
+                self.ttl = 0;
+                false
+            }
+            Some(remaining) => {
+                self.ttl = remaining;
+                true
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dgram() -> Datagram {
+        Datagram::new(
+            Proto::Udp,
+            "192.168.1.5:1234".parse().unwrap(),
+            "203.0.113.7:9000".parse().unwrap(),
+            vec![0],
+        )
+    }
+
+    #[test]
+    fn flow_key_matches_the_datagram() {
+        let d = dgram();
+        let key = d.flow_key();
+        assert_eq!(key.proto, d.proto);
+        assert_eq!(key.src, d.src);
+        assert_eq!(key.dst, d.dst);
+    }
+
+    #[test]
+    fn ttl_is_spent_one_hop_at_a_time() {
+        let mut d = dgram().with_ttl(2);
+        assert!(d.decrement_ttl());
+        assert_eq!(d.ttl, 1);
+        // last hop consumes the budget, so it must not be forwarded again
+        assert!(!d.decrement_ttl());
+        assert_eq!(d.ttl, 0);
+    }
+
+    #[test]
+    fn a_dead_datagram_stays_dead() {
+        let mut d = dgram().with_ttl(0);
+        assert!(!d.decrement_ttl());
+        assert_eq!(d.ttl, 0);
+    }
+}
