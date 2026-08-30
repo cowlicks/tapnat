@@ -70,7 +70,7 @@ Branch `per-datagram-ttl`, two commits, both verified against the full `hyperswa
 
 ### tapnat
 
-Not yet committed; the crate has no commits at all.
+On `master`: `7679d6c` scaffold, `77b51dc` network and NAT model.
 
 - [x] **Primitives** (`src/lib.rs`). `Datagram { proto, src, dst, ttl, payload }`,
   `FlowKey { proto, src, dst }`, `Proto`, `DEFAULT_TTL`, `Datagram::decrement_ttl`
