@@ -52,9 +52,17 @@ rule rather than a rewrite, even though nothing here needs TCP today.
     clippy::enum_glob_use
 )]
 
+mod nat;
+mod net;
+
 use std::net::SocketAddr;
 
 use tracing::trace;
+
+pub use nat::{
+    FilteringBehavior, MappingBehavior, Nat, NatConfig, NatDrop, PortAllocation, Verdict,
+};
+pub use net::{DropReason, Dropped, HostTransport, Network};
 
 /// Default TTL for a datagram that is not deliberately short-lived.
 ///

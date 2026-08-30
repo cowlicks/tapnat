@@ -11,4 +11,11 @@ keywords = ["nat", "holepunching", "testing", "simulation", "peer-to-peer"]
 categories = ["network-programming", "development-tools::testing"]
 
 [dependencies]
+rand = "0.10.2"
+rand_chacha = "0.10.0"
 tracing = "0.1.40"
+# Path rather than a version: this needs `udx::Transport`, which is unreleased.
+udx = { path = "../async-udx" }
+
+[dev-dependencies]
+tokio = { version = "1.41.0", features = ["rt-multi-thread", "macros", "io-util", "time"] }
