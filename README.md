@@ -16,20 +16,21 @@ and real `UdxSocket`s run over it: `tests/topology.rs` punches a hole through tw
 
 ## Layer
 
-The unit is a **datagram** (`src`, `dst`, `ttl`, `payload`), not an IP packet. That is the
-whole of what a UDP holepunching path observes, and it avoids IP headers, checksums, and
-fragmentation that no test would exercise.
+The purpose of this crate is to test holpunching so we are working with fields from both IP layer and transport layer, specifically UDP. The main packet struct carries:
 
-The cost of this choice is that a real TCP stack cannot run over it, since TCP
-implementations speak IP. That is deliberate: the intended consumer
+* **source and destination socket** - combining address from IP and port from UDP: `src` and `dst`
+* **TTL (hop limit in IPv6) - `ttl`
+* **protocol** fixed to `Udp` for now.
+* **data** - the UPD `payload`
+
+The cost of this choice is that this can't handle TCP. That is deliberate: the intended consumer
 ([hyperdht](https://github.com/holepunchto/hyperdht) via `udx`) is UDP end to end. Flows
 carry a protocol tag anyway, so adding TCP later means adding a mapping-lifetime rule
 rather than rewriting the NAT model.
 
 ## Planned NAT model
 
-Configured along the RFC 4787 axes rather than the folklore full-cone/restricted/symmetric
-taxonomy, because it is the combinations that matter:
+Configured along the RFC 4787 axes with full-cone/restricted/symmetric settings
 
 - **Mapping behaviour**: endpoint-independent / address-dependent / address-and-port-dependent
 - **Filtering behaviour**: the same three, configured independently
