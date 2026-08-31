@@ -112,16 +112,28 @@ On `master`: `7679d6c` scaffold, `77b51dc` network and NAT model.
 - `udx_streams_work_over_the_network` moves 256 KiB through a real `UdxStream`, exercising
   sequencing, congestion control and reassembly, which datagram-level tests would not catch.
 
+- [x] **Wired to the DHT.** A `dht-rpc` node now runs on a simulated network:
+  `MessageDataStream::new(UdxSocket::with_transport(net.bind_behind(nat, addr)?))` into the
+  existing `DhtConfig.socket` field, which flows on through `Dht::with_config` and `Swarm`.
+  `rpc/tests/node_id.rs` gained `a_node_behind_a_nat_settles_on_its_external_address`: a
+  bootstrap node on the public side, a joining node behind a port-restricted cone NAT, and
+  the assertion that the joining node's id is the hash of its **external** address and not
+  of the private address it bound. That distinction is the reason `Rpc` learns its address
+  from the `to` field peers echo back rather than reading its own socket, and loopback
+  cannot express it: there the two addresses are the same value, so the pre-existing test
+  passes either way.
+
+  One change was needed after all, contrary to the earlier "no new plumbing" claim:
+  `MessageDataStream` lived in a private module, so `DhtConfig.socket` was a public field
+  whose type could not be named from outside the crate. It is now re-exported. Verified that
+  the re-export alone still builds against published `udx`, so it costs nothing.
+  `hyperswarm/Cargo.toml` carries a `[patch.crates-io]` for `udx` until `Transport` is
+  released; without it the workspace and tapnat would each resolve their own `UdxSocket` and
+  the two would not be the same type.
+
 ## Remaining
 
-### 1. Wire it to the DHT
-
-No new plumbing needed: build `MessageDataStream::new(UdxSocket::with_transport(sim))` and
-put it in the existing `DhtConfig.socket` field (`rpc/src/lib.rs:696`, consumed at `:1008`),
-which flows through `Dht::with_config` and `Swarm`. Port an existing `hdht` test onto it
-first, as a checkpoint, before writing holepunch-specific tests.
-
-### 2. Virtual time (blocked)
+### 1. Virtual time (blocked)
 
 `rpc/src/stream.rs:83` busy-loops: on `Poll::Pending` it calls `cx.waker().wake_by_ref()`
 rather than parking, with its own `TODO RMME this is a sad busy loop`. `tokio::time`
@@ -130,7 +142,7 @@ never advances and a test of hyperdht's ~20s `randomPunchInterval` takes a real 
 Tracked in `../TODO.md`. More tractable now than before: owning the transport means a test
 controls exactly when wakeups happen.
 
-### 3. The holepuncher itself
+### 2. The holepuncher itself
 
 The actual goal. Port `js/hyperdht/lib/holepuncher.js` and the relevant parts of
 `connect.js` and `server.js`, replacing the `todo!()` at `hdht/src/adht.rs:369`.

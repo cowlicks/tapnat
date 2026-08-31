@@ -9,8 +9,10 @@ network reproduces the case you care about.
 
 ## Status
 
-Early scaffolding. The datagram and flow-key primitives exist; the NAT state machine does
-not yet.
+Working. The primitives, the NAT state machine and the simulated network are all in place,
+and real `UdxSocket`s run over it: `tests/topology.rs` punches a hole through two NATs, and
+`dht-rpc` runs a DHT node behind one. Not published, because it depends on an unreleased
+`udx`. See `PLAN.md` for the detailed record of what is built and what is left.
 
 ## Layer
 
