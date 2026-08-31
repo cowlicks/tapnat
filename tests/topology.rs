@@ -180,8 +180,14 @@ async fn mutual_punching_opens_a_path_that_was_previously_blocked() -> io::Resul
 }
 
 /// Against a symmetric NAT the same sequence fails, because the port a third party reports
-/// is not the port the peer will be talking to. This is the case hyperdht answers with a
-/// 256-socket birthday attack.
+/// is not the port the peer will be talking to.
+///
+/// Both peers are symmetric here, which is the pairing hyperdht refuses outright: the table
+/// in `js/hyperdht/lib/holepuncher.js:188` falls through to `return false` when both sides
+/// are `FIREWALL.RANDOM`, and the connection relays instead. Neither side knows where to aim
+/// and neither can make itself aimable. The 256-socket birthday attack answers the *mixed*
+/// pairing, one symmetric side against one consistent one, which this topology does not
+/// build.
 #[tokio::test(flavor = "multi_thread")]
 async fn mutual_punching_fails_against_a_symmetric_nat() -> io::Result<()> {
     let t = topology(NatConfig::symmetric())?;
