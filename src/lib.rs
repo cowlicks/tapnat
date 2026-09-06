@@ -1,27 +1,56 @@
 /*!
 Simulated NAT devices for deterministic testing of UDP holepunching.
 
-`tapnat` models a network at the **datagram** layer rather than the IP-packet layer. The
-unit that moves through it is a [`Datagram`]: a source address, a destination address, a
-TTL, and a payload. That is everything the holepunching path in a UDP-based p2p stack
-actually observes, and it avoids dragging in IP headers, checksums, and fragmentation that
-no test would exercise.
+Holepunching is difficult to test because the behaviour under test lives in someone else's
+router. `tapnat` moves that router into the test process: describe a topology of hosts,
+[`Nat`]s, and public nodes with [`Network`], bind real `udx::UdxSocket`s onto it, and drive
+it deterministically instead of hoping a real network reproduces the case you care about.
 
 ```rust
-# use tapnat::{Datagram, Proto};
-let dgram = Datagram::new(
-    Proto::Udp,
-    "192.168.1.5:1234".parse().unwrap(),
-    "203.0.113.7:9000".parse().unwrap(),
-    vec![0],
-);
-assert_eq!(dgram.flow_key().proto, Proto::Udp);
+# use tapnat::{NatConfig, Network};
+# use udx::UdxSocket;
+# fn main() -> std::io::Result<()> {
+# tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(async {
+let private = "192.168.1.5:1234".parse().unwrap();
+let public = "198.51.100.10:49737".parse().unwrap();
+
+// A public node, and a host behind a NAT eight hops away across the WAN.
+let net = Network::new().with_wan_hops(8);
+let nat = net.add_nat("203.0.113.1".parse().unwrap(), NatConfig::port_restricted_cone(), 1);
+
+let server = UdxSocket::with_transport(net.bind(public)?);
+let alice = UdxSocket::with_transport(net.bind_behind(nat, private)?);
+
+// The server sees the NAT's external address, not the private one Alice bound.
+alice.send(public, b"hello");
+let (seen_as, msg) = server.recv().await?;
+assert_eq!(msg, b"hello");
+assert_ne!(seen_as, private);
+
+// A punch sent with a low TTL opens the mapping but expires before it lands.
+alice.send_with_ttl(public, b"punch", 5);
+# Ok(())
+# })
+# }
 ```
+
+# Layer
+
+The unit that moves through the network is a [`Datagram`], which carries fields from two
+layers of the real stack: source and destination address plus TTL from the IP header, and
+source and destination port plus the payload from the UDP header. Addresses and ports are
+fused into the [`SocketAddr`]s [`Datagram::src`] and [`Datagram::dst`].
+
+Everything else in both headers is left out: version, IHL, length, flags, fragment offset,
+and the checksums. None of it changes what a NAT or a punch does. The cost is that a real
+TCP stack cannot run over this, since TCP implementations speak IP; that is deliberate,
+because the intended consumer (hyperdht via `udx`) is UDP end to end.
 
 # Status
 
-Early scaffolding. The datagram and flow-key primitives are in place; the NAT state
-machine itself is not written yet.
+Working. The primitives, the NAT state machine and the simulated network are all in place,
+and real `UdxSocket`s run over it. Not published, because it depends on an unreleased
+`udx`.
 
 # Design notes
 
