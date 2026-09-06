@@ -16,21 +16,31 @@ and real `UdxSocket`s run over it: `tests/topology.rs` punches a hole through tw
 
 ## Layer
 
-The purpose of this crate is to test holpunching so we are working with fields from both IP layer and transport layer, specifically UDP. The main packet struct carries:
+The purpose of this crate is to test holepunching, so we are working with fields from both
+the IP layer and the transport layer, specifically UDP. The main packet struct carries:
 
-* **source and destination socket** - combining address from IP and port from UDP: `src` and `dst`
-* **TTL (hop limit in IPv6) - `ttl`
-* **protocol** fixed to `Udp` for now.
-* **data** - the UPD `payload`
+- **source and destination socket** - combining address from IP and port from UDP: `src`
+  and `dst`
+- **TTL** (hop limit in IPv6) - `ttl`
+- **protocol** - `proto`, fixed to `Udp` for now
+- **data** - the UDP `payload`
 
-The cost of this choice is that this can't handle TCP. That is deliberate: the intended consumer
+Everything else in both headers is left out: version, IHL, length, flags, fragment offset,
+and the checksums. None of it changes what a NAT or a punch does, and leaving it out means
+there is no fragmentation or checksum arithmetic to get wrong.
+
+The cost is that a real TCP stack cannot run over this, since TCP implementations speak
+IP. That is deliberate: the intended consumer
 ([hyperdht](https://github.com/holepunchto/hyperdht) via `udx`) is UDP end to end. Flows
-carry a protocol tag anyway, so adding TCP later means adding a mapping-lifetime rule
+carry a protocol tag anyway, so modelling TCP later means adding a mapping-lifetime rule
 rather than rewriting the NAT model.
 
-## Planned NAT model
+## NAT model
 
-Configured along the RFC 4787 axes with full-cone/restricted/symmetric settings
+Configured along the RFC 4787 axes rather than the folklore
+full-cone/restricted/symmetric taxonomy, because it is the combinations that matter. Those
+three names are available as presets (`NatConfig::full_cone`, `port_restricted_cone`,
+`symmetric`), but each of them is just a point in this space:
 
 - **Mapping behaviour**: endpoint-independent / address-dependent / address-and-port-dependent
 - **Filtering behaviour**: the same three, configured independently
@@ -50,7 +60,36 @@ local NAT binding but die before the remote's firewall logs an unsolicited inbou
 packet. That is the mechanism, not an optimisation, so datagrams carry a TTL and
 forwarding decrements it.
 
-# Usage
+## Usage
+
+Describe a topology, bind real `UdxSocket`s onto it, and drive them as normal:
+
+```rust
+let private = "192.168.1.5:1234".parse().unwrap();
+let public = "198.51.100.10:49737".parse().unwrap();
+
+// A public node, and a host behind a NAT eight hops away across the WAN.
+let net = Network::new().with_wan_hops(8);
+let nat = net.add_nat("203.0.113.1".parse().unwrap(), NatConfig::port_restricted_cone(), 1);
+
+let server = UdxSocket::with_transport(net.bind(public)?);
+let alice = UdxSocket::with_transport(net.bind_behind(nat, private)?);
+
+// The server sees the NAT's external address, not the private one Alice bound.
+alice.send(public, b"hello");
+let (seen_as, msg) = server.recv().await?;
+assert_eq!(msg, b"hello");
+assert_ne!(seen_as, private);
+
+// A punch sent with a low TTL opens the mapping but expires before it lands.
+alice.send_with_ttl(public, b"punch", 5);
+```
+
+`net.log()` records every datagram that entered the network and `net.dropped()` records the
+discarded ones with the NAT verdict that killed them, which is how you assert that a punch
+did *not* arrive. Time is passed in with `net.advance()` rather than read from a clock, so
+mapping expiry is as deterministic as the rest. See `tests/topology.rs` for the full
+punching sequence.
 
 ## Formatting
 
