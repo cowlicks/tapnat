@@ -144,8 +144,61 @@ controls exactly when wakeups happen.
 
 ### 2. The holepuncher itself
 
-The actual goal. Port `js/hyperdht/lib/holepuncher.js` and the relevant parts of
-`connect.js` and `server.js`, replacing the `todo!()` at `hdht/src/adht.rs:369`.
+The actual goal, and it has its own plan now:
+**`hyperswarm/hdht/HOLEPUNCHING.md`**, which carries the slice breakdown, the four-case
+strategy table, and the test strategy. It lives there rather than here because the code does.
+
+What it needs from this crate, and does not have yet:
+
+- A **mixed topology** helper. `tests/topology.rs`'s `topology()` gives both peers the same
+  `NatConfig`, but two of the four strategy cases pair one consistent NAT against one random
+  one, which is the pairing the 256-socket birthday attack exists for.
+- A way to assert **which** socket received a datagram, for the birthday case. `Network::log()`
+  records every datagram, so this is probably a query over it rather than new machinery.
+
+## Before releasing 0.0.1
+
+The crate works and its tests pass; what is left is packaging. `cargo package` currently
+fails at the first item, so nothing below it has ever been exercised.
+
+### Blockers
+
+- [ ] **Release `udx` and pin it by version.** `cargo package` refuses outright: *"all
+  dependencies must have a version requirement specified when packaging. dependency `udx`
+  does not specify a version"*. Needs the `per-datagram-ttl` work (`Transport`,
+  `send_with_ttl`) released from `async-udx`, then `udx = { version = "x.y" }` here instead
+  of `path`. Drop the `[patch.crates-io]` in `hyperswarm/Cargo.toml` at the same time,
+  otherwise the workspace and tapnat resolve two incompatible `UdxSocket` types.
+- [ ] **Set the version.** `Cargo.toml` says `0.1.0`, so a 0.0.1 release needs it changed.
+  `CHANGELOG.md`'s `[Unreleased]` link also hardcodes `compare/v0.1.0...HEAD`; with no
+  prior tag that comparison does not exist, so the first entry's link wants writing by
+  hand. `release.toml` handles every subsequent one.
+
+### Metadata
+
+- [ ] **Bring the changelog up to date.** The only `Added` entry is "Initial scaffolding:
+  `Datagram`, `FlowKey`, `Proto`, and `DEFAULT_TTL`". Everything since is missing: `Nat`
+  and `NatConfig` with the five RFC 4787 axes and three presets, `Network`,
+  `HostTransport`, `NatId`, `Segment`, `Verdict`, `NatDrop`, `DropReason`, `Dropped`.
+- [ ] **Declare `rust-version`.** Edition 2024 needs 1.85 or newer. Without an MSRV in the
+  manifest a user on an older toolchain gets a confusing failure rather than a clear one.
+- [ ] **Decide what ships in the tarball.** There is no `include`/`exclude`, so `PLAN.md`
+  goes to crates.io along with the code.
+
+### Public API, while it is still free to change
+
+- [ ] **`Proto::Tcp`.** Public, but constructed nowhere: `src/lib.rs:83` is its only
+  occurrence in the crate. Either keep it as the documented extension point (the "flows are
+  protocol-tagged" argument in the crate docs) or drop it until TCP lifetime rules exist.
+- [ ] **`Network::log()` returning a cloned `Vec<Datagram>`.** Documented as unbounded and
+  a testing affordance. Fine, but confirm that is the shape to ship.
+
+### Gates
+
+- [ ] **CI.** Nothing runs `cargo test`, `cargo clippy`, or `cargo +nightly fmt --check` on
+  push.
+- [ ] **`cargo package --verify`, then `cargo publish --dry-run`.** Both unreachable until
+  the `udx` dependency is fixed.
 
 ## Known issues
 
