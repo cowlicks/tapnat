@@ -28,7 +28,10 @@ const WAN_HOPS: u8 = 8;
 const NOT_ARRIVING: Duration = Duration::from_millis(100);
 
 async fn expect_nothing(sock: &UdxSocket) {
-    if tokio::time::timeout(NOT_ARRIVING, sock.recv()).await.is_ok() {
+    if tokio::time::timeout(NOT_ARRIVING, sock.recv())
+        .await
+        .is_ok()
+    {
         panic!("a datagram arrived that should have been dropped");
     }
 }
@@ -76,7 +79,10 @@ async fn a_natted_host_appears_as_its_external_address() -> io::Result<()> {
     let (seen_as, msg) = t.server.recv().await?;
     assert_eq!(msg, b"hello");
 
-    assert_ne!(seen_as, t.alice_internal, "the server must not see a private address");
+    assert_ne!(
+        seen_as, t.alice_internal,
+        "the server must not see a private address"
+    );
     assert_eq!(seen_as.ip(), ip("203.0.113.1"), "it should see the NAT");
     assert_eq!(
         t.alice.local_addr()?,
@@ -110,7 +116,10 @@ async fn unsolicited_inbound_never_reaches_a_natted_host() -> io::Result<()> {
         .dropped()
         .into_iter()
         .any(|d| d.reason == DropReason::Nat(NatDrop::Filtered));
-    assert!(filtered, "the datagram should have been filtered by Alice's NAT");
+    assert!(
+        filtered,
+        "the datagram should have been filtered by Alice's NAT"
+    );
     Ok(())
 }
 
@@ -218,7 +227,10 @@ async fn mutual_punching_fails_against_a_symmetric_nat() -> io::Result<()> {
                 DropReason::Nat(NatDrop::Filtered) | DropReason::Nat(NatDrop::NoMapping)
             )
         });
-    assert!(rejected, "expected the NAT to reject it, not some other hop");
+    assert!(
+        rejected,
+        "expected the NAT to reject it, not some other hop"
+    );
     Ok(())
 }
 
@@ -238,7 +250,11 @@ async fn lan_neighbours_talk_directly() -> io::Result<()> {
     let (from, msg) = b.recv().await?;
     assert_eq!(msg, b"neighbour");
     assert_eq!(from, a_addr, "no translation should have happened");
-    assert_eq!(net.nat_mapping_count(nat), 0, "the NAT should not be involved");
+    assert_eq!(
+        net.nat_mapping_count(nat),
+        0,
+        "the NAT should not be involved"
+    );
     Ok(())
 }
 

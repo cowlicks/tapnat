@@ -261,7 +261,11 @@ impl Nat {
     ///
     /// This is what a peer on the WAN would report seeing, so it is how a test checks what
     /// the NAT looks like from outside.
-    pub fn external_addr_for(&self, internal: SocketAddr, remote: SocketAddr) -> Option<SocketAddr> {
+    pub fn external_addr_for(
+        &self,
+        internal: SocketAddr,
+        remote: SocketAddr,
+    ) -> Option<SocketAddr> {
         let key = self.config.mapping.key(internal, remote);
         self.mappings
             .get(&key)

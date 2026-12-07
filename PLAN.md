@@ -127,7 +127,7 @@ On `master`: `7679d6c` scaffold, `77b51dc` network and NAT model.
   `MessageDataStream` lived in a private module, so `DhtConfig.socket` was a public field
   whose type could not be named from outside the crate. It is now re-exported. Verified that
   the re-export alone still builds against published `udx`, so it costs nothing.
-  `hyperswarm/Cargo.toml` carries a `[patch.crates-io]` for `udx` until `Transport` is
+  `swarm/Cargo.toml` carries a `[patch.crates-io]` for `udx` until `Transport` is
   released; without it the workspace and tapnat would each resolve their own `UdxSocket` and
   the two would not be the same type.
 
@@ -145,7 +145,7 @@ controls exactly when wakeups happen.
 ### 2. The holepuncher itself
 
 The actual goal, and it has its own plan now:
-**`hyperswarm/hdht/HOLEPUNCHING.md`**, which carries the slice breakdown, the four-case
+**`swarm/hdht/HOLEPUNCHING.md`**, which carries the slice breakdown, the four-case
 strategy table, and the test strategy. It lives there rather than here because the code does.
 
 What it needs from this crate, and does not have yet:
@@ -167,7 +167,7 @@ fails at the first item, so nothing below it has ever been exercised.
   dependencies must have a version requirement specified when packaging. dependency `udx`
   does not specify a version"*. Needs the `per-datagram-ttl` work (`Transport`,
   `send_with_ttl`) released from `async-udx`, then `udx = { version = "x.y" }` here instead
-  of `path`. Drop the `[patch.crates-io]` in `hyperswarm/Cargo.toml` at the same time,
+  of `path`. Drop the `[patch.crates-io]` in `swarm/Cargo.toml` at the same time,
   otherwise the workspace and tapnat resolve two incompatible `UdxSocket` types.
 - [ ] **Set the version.** `Cargo.toml` says `0.1.0`, so a 0.0.1 release needs it changed.
   `CHANGELOG.md`'s `[Unreleased]` link also hardcodes `compare/v0.1.0...HEAD`; with no
@@ -206,6 +206,6 @@ fails at the first item, so nothing below it has ever been exercised.
   test exercises it.
 - `UdxSocket::bind` spawns the driver with `tokio::spawn`
   (`async-udx/src/socket.rs:79`), against the structured-concurrency rule in
-  `hyperswarm/CLAUDE.md`. Tracked in `../TODO.md`.
+  `swarm/CLAUDE.md`. Tracked in `../TODO.md`.
 - tapnat depends on `udx` by path, since `Transport` is unreleased. Needs a version bump
   and release before tapnat can be published.

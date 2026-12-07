@@ -56,7 +56,10 @@ fn endpoint_independent_mapping_reuses_one_port_for_every_destination() {
     let a = forwarded(n.outbound(dgram("192.168.1.5:1234", "198.51.100.7:9000"), T0));
     let b = forwarded(n.outbound(dgram("192.168.1.5:1234", "198.51.100.8:9001"), T0));
 
-    assert_eq!(a.src, b.src, "same internal socket should keep one external port");
+    assert_eq!(
+        a.src, b.src,
+        "same internal socket should keep one external port"
+    );
     assert_eq!(n.mapping_count(), 1);
 }
 
@@ -114,11 +117,20 @@ fn address_dependent_filtering_admits_a_new_port_from_a_known_host() {
     });
     let out = forwarded(n.outbound(dgram("192.168.1.5:1234", "198.51.100.7:9000"), T0));
 
-    let same_host_new_port =
-        Datagram::new(Proto::Udp, addr("198.51.100.7:9999"), out.src, b"x".to_vec());
+    let same_host_new_port = Datagram::new(
+        Proto::Udp,
+        addr("198.51.100.7:9999"),
+        out.src,
+        b"x".to_vec(),
+    );
     forwarded(n.inbound(same_host_new_port, T0));
 
-    let other_host = Datagram::new(Proto::Udp, addr("198.51.100.8:9000"), out.src, b"x".to_vec());
+    let other_host = Datagram::new(
+        Proto::Udp,
+        addr("198.51.100.8:9000"),
+        out.src,
+        b"x".to_vec(),
+    );
     assert_eq!(dropped(n.inbound(other_host, T0)), NatDrop::Filtered);
 }
 
@@ -127,11 +139,20 @@ fn address_and_port_dependent_filtering_admits_only_the_exact_peer() {
     let mut n = nat(NatConfig::port_restricted_cone());
     let out = forwarded(n.outbound(dgram("192.168.1.5:1234", "198.51.100.7:9000"), T0));
 
-    let exact = Datagram::new(Proto::Udp, addr("198.51.100.7:9000"), out.src, b"x".to_vec());
+    let exact = Datagram::new(
+        Proto::Udp,
+        addr("198.51.100.7:9000"),
+        out.src,
+        b"x".to_vec(),
+    );
     forwarded(n.inbound(exact, T0));
 
-    let same_host_new_port =
-        Datagram::new(Proto::Udp, addr("198.51.100.7:9001"), out.src, b"x".to_vec());
+    let same_host_new_port = Datagram::new(
+        Proto::Udp,
+        addr("198.51.100.7:9001"),
+        out.src,
+        b"x".to_vec(),
+    );
     assert_eq!(
         dropped(n.inbound(same_host_new_port, T0)),
         NatDrop::Filtered
@@ -183,7 +204,11 @@ fn a_dead_datagram_does_not_cross() {
     let mut spent = dgram("192.168.1.5:1234", "198.51.100.7:9000");
     spent.ttl = 1;
     assert_eq!(dropped(n.outbound(spent, T0)), NatDrop::TtlExpired);
-    assert_eq!(n.mapping_count(), 0, "a dropped datagram must not open a mapping");
+    assert_eq!(
+        n.mapping_count(),
+        0,
+        "a dropped datagram must not open a mapping"
+    );
 }
 
 // ---------------------------------------------------------------- mapping lifetime
@@ -197,7 +222,14 @@ fn a_mapping_expires_once_it_goes_unused() {
     });
     let out = forwarded(n.outbound(dgram("192.168.1.5:1234", "198.51.100.7:9000"), T0));
 
-    let reply = || Datagram::new(Proto::Udp, addr("198.51.100.7:9000"), out.src, b"x".to_vec());
+    let reply = || {
+        Datagram::new(
+            Proto::Udp,
+            addr("198.51.100.7:9000"),
+            out.src,
+            b"x".to_vec(),
+        )
+    };
     forwarded(n.inbound(reply(), lifetime));
 
     let past_it = lifetime + Duration::from_secs(1);
@@ -214,7 +246,14 @@ fn inbound_traffic_can_hold_a_mapping_open() {
     };
     let mut n = nat(config);
     let out = forwarded(n.outbound(dgram("192.168.1.5:1234", "198.51.100.7:9000"), T0));
-    let reply = || Datagram::new(Proto::Udp, addr("198.51.100.7:9000"), out.src, b"x".to_vec());
+    let reply = || {
+        Datagram::new(
+            Proto::Udp,
+            addr("198.51.100.7:9000"),
+            out.src,
+            b"x".to_vec(),
+        )
+    };
 
     // Keep touching it from outside, past what the lifetime would otherwise allow.
     for step in 1..=4 {
@@ -228,7 +267,14 @@ fn inbound_traffic_can_hold_a_mapping_open() {
         ..config
     });
     let out = forwarded(strict.outbound(dgram("192.168.1.5:1234", "198.51.100.7:9000"), T0));
-    let reply = || Datagram::new(Proto::Udp, addr("198.51.100.7:9000"), out.src, b"x".to_vec());
+    let reply = || {
+        Datagram::new(
+            Proto::Udp,
+            addr("198.51.100.7:9000"),
+            out.src,
+            b"x".to_vec(),
+        )
+    };
     forwarded(strict.inbound(reply(), lifetime));
     assert_eq!(
         dropped(strict.inbound(reply(), lifetime * 3)),

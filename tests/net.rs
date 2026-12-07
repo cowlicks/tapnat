@@ -118,7 +118,11 @@ async fn datagrams_to_an_unbound_address_are_recorded() -> io::Result<()> {
     assert_eq!(msg, b"landed");
 
     let dropped = net.dropped();
-    assert_eq!(dropped.len(), 1, "expected exactly one undeliverable datagram");
+    assert_eq!(
+        dropped.len(),
+        1,
+        "expected exactly one undeliverable datagram"
+    );
     assert_eq!(dropped[0].datagram.payload, b"lost");
     assert_eq!(dropped[0].datagram.dst, nowhere);
     assert_eq!(dropped[0].reason, DropReason::NoSuchHost);
