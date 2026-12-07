@@ -14,7 +14,7 @@ categories = ["network-programming", "development-tools::testing"]
 rand = "0.10.2"
 rand_chacha = "0.10.0"
 tracing = "0.1.40"
-udx = { version = "0.3.1", path = "../async-udx" }
+udx = { version = "0.3.1" }
 
 [dev-dependencies]
 tokio = { version = "1.41.0", features = ["rt-multi-thread", "macros", "io-util", "time"] }
