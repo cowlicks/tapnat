@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+### Changed
+
+### Removed
+
+
+
+## [0.1.0] - 2026-12-07
+
+### Added
+
 - Initial scaffolding: `Datagram`, `FlowKey`, `Proto`, and `DEFAULT_TTL`.
 
 ### Changed
@@ -19,3 +29,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- next-url -->
 [Unreleased]: https://github.com/cowlicks/tapnat/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/cowlicks/tapnat/compare/v0.1.0...v0.1.0
